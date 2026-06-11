@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NyuKirakó</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #f3f4f6; touch-action: none; }
+        svg { width: 100vw; height: 100vh; display: block; }
+        .piece { 
+            cursor: grab; 
+            filter: drop-shadow(0px 4px 4px rgba(0,0,0,0.2)); 
+            will-change: transform;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .piece:active { cursor: grabbing; filter: drop-shadow(0px 8px 8px rgba(0,0,0,0.4)); }
+        .piece path { stroke: #374151; stroke-width: 2; stroke-linejoin: round; transition: stroke 0.3s, stroke-width 0.3s; }
+        .piece:hover path { stroke-width: 3; stroke: #111827; }
+        
+        #canvas { cursor: grab; }
+        #canvas.panning { cursor: grabbing; }
+
+        #ui-panel {
+            position: absolute; top: 1rem; left: 1rem;
+            background: white; padding: 1.2rem; border-radius: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            user-select: none;
+            width: 420px;
+            max-height: 95vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .spawner-grid-single {
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem;
+        }
+        
+        .spawner-grid-double {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;
+            overflow-y: auto; padding-right: 0.25rem;
+        }
+
+        .spawn-btn {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 0.5rem; background: #f9fafb; border-radius: 0.5rem; border: 1px solid #e5e7eb;
+            cursor: pointer; transition: all 0.2s; text-align: center;
+        }
+        .spawn-btn:hover { background: #e5e7eb; transform: translateY(-1px); }
+        .spawn-btn:active { transform: translateY(1px); }
+        .spawn-btn svg { width: 50px; height: 50px; overflow: visible; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-panel">
+        <h1 class="text-xl font-bold mb-4 text-gray-800">NyuKirakó</h1>
+        <p class="text-sm text-gray-600 mb-4 bg-blue-50 p-2 rounded border border-blue-100">
+            <b>Üres háttér húzása:</b> Asztal mozgatása<br>
+            <b>Elem húzása:</b> Mozgatás <i>(húzd ide a törléshez)</i><br>
+            <b>Bal klikk:</b> Forgatás<br>
+            <b>Görgő / Jobb klikk:</b> Tükrözés
+        </p>
+        
+        <div class="flex-1 overflow-hidden flex flex-col">
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0">Szimpla elemek:</h2>
+            <div id="spawner-single" class="spawner-grid-single mb-4 shrink-0"></div>
+            
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0">Dupla elemek:</h2>
+            <div id="spawner-double" class="spawner-grid-double flex-1"></div>
+        </div>
+
+        <div class="mt-4 pt-4 border-t border-gray-200 shrink-0 flex justify-between items-center">
+            <label class="flex items-center text-sm font-medium cursor-pointer text-gray-700">
+                <input type="checkbox" id="grid-toggle" checked class="mr-2 rounded text-blue-600">
+                Segédrács mutatása
+            </label>
+            <button id="clear-btn" class="text-sm text-red-600 hover:text-red-800 font-medium">Asztal törlése</button>
+        </div>
+    </div>
+
+    <svg id="canvas">
+        <g id="viewport">
+            <g id="grid-layer"></g>
+            <g id="pieces-layer"></g>
+        </g>
+    </svg>
+
+    <script>
+        // --- 1. MATEMATIKAI ALAPOK ÉS KONSTANSOK ---
+        const S = 100; 
+        const H = S * Math.sqrt(3) / 2; 
+        const R_OUT = S / Math.sqrt(3); 
+        
+        const PIECE_TYPES = {
+            's_000': { type: 'single', edges: [0, 0, 0], color: '#FBBF24' },
+            's_111': { type: 'single', edges: [1, 1, 1], color: '#FB923C' },
+            's_110': { type: 'single', edges: [1, 1, 0], color: '#F472B6' },
+            's_100': { type: 'single', edges: [1, 0, 0], color: '#4ADE80' },
+            
+            'd_0000': { type: 'double', edges: [0, 0, 0, 0], color: '#EF4444' },
+            'd_1111': { type: 'double', edges: [1, 1, 1, 1], color: '#3B82F6' },
+            'd_1000': { type: 'double', edges: [1, 0, 0, 0], color: '#A855F7' },
+            'd_1110': { type: 'double', edges: [1, 1, 1, 0], color: '#14B8A6' },
+            'd_1100': { type: 'double', edges: [1, 1, 0, 0], color: '#84CC16' },
+            'd_1001': { type: 'double', edges: [1, 0, 0, 1], color: '#06B6D4' },
+            'd_1010': { type: 'double', edges: [1, 0, 1, 0], color: '#8B5CF6' }
+        };
+
+        const EDGE_MAPS = {
+            'single': { 0: { 270: 0, 30: 1, 150: 2 } },
+            'double': {
+                0: { 30: 1, 150: 2 },        
+                1: { 330: 0, 210: 3 }        
+            }
+        };
+
+        const canvas = document.getElementById('canvas');
+        const viewport = document.getElementById('viewport');
+        const piecesLayer = document.getElementById('pieces-layer');
+        const gridLayer = document.getElementById('grid-layer');
+        
+        let activePiece = null;
+        let startState = null;
+        let startPt = { x: 0, y: 0 };
+        let offset = { x: 0, y: 0 };
+        let isDragging = false;
+        let dragMoved = false;
+
+        let pan = { x: 0, y: 0 };
+        let isPanning = false;
+        let panStart = { x: 0, y: 0 };
+        let lastGridCol = null;
+        let lastGridRow = null;
+
+        // --- 2. RÁCS GENERÁLÁSA ---
+        function drawGrid() {
+            const startCol = Math.floor(-pan.x / S) - 2;
+            const endCol = startCol + Math.ceil(window.innerWidth / S) + 4;
+            const startRow = Math.floor(-pan.y / H) - 2;
+            const endRow = startRow + Math.ceil(window.innerHeight / H) + 4;
+
+            if (lastGridCol === startCol && lastGridRow === startRow) return;
+            lastGridCol = startCol;
+            lastGridRow = startRow;
+
+            gridLayer.innerHTML = '';
+            for (let r = startRow; r < endRow; r++) {
+                for (let c = startCol; c < endCol; c++) {
+                    let cyDown = r * H + H / 3;
+                    let cxDown = c * S + (Math.abs(r % 2) === 1 ? 0 : S / 2);
+                    drawGridMarker(cxDown, cyDown, false);
+
+                    let cyUp = r * H + 2 * H / 3;
+                    let cxUp = c * S + (Math.abs(r % 2) === 1 ? S / 2 : 0);
+                    drawGridMarker(cxUp, cyUp, true);
+                }
+            }
+        }
+
+        function drawGridMarker(x, y, isUp) {
+            const marker = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+            const m = 3;
+            if (isUp) marker.setAttribute('points', `${x},${y-m} ${x-m},${y+m} ${x+m},${y+m}`);
+            else marker.setAttribute('points', `${x},${y+m} ${x-m},${y-m} ${x+m},${y-m}`);
+            marker.setAttribute('fill', '#cbd5e1');
+            gridLayer.appendChild(marker);
+        }
+
+        // --- 3. GEOMETRIA ---
+        function generateSinglePath(edges) {
+            const v1 = { x: -S / 2, y: -H / 3 }, v2 = { x: S / 2, y: -H / 3 }, v3 = { x: 0, y: 2 * H / 3 };
+            return `M ${v1.x} ${v1.y} A ${S} ${S} 0 0 ${edges[0]} ${v2.x} ${v2.y} A ${S} ${S} 0 0 ${edges[1]} ${v3.x} ${v3.y} A ${S} ${S} 0 0 ${edges[2]} ${v1.x} ${v1.y} Z`;
+        }
+
+        function generateDoublePath(edges) {
+            const vTop = { x: 0, y: -4 * H / 3 }, vRight = { x: S / 2, y: -H / 3 }, vBot = { x: 0, y: 2 * H / 3 }, vLeft = { x: -S / 2, y: -H / 3 };
+            return `M ${vTop.x} ${vTop.y} A ${S} ${S} 0 0 ${edges[0]} ${vRight.x} ${vRight.y} A ${S} ${S} 0 0 ${edges[1]} ${vBot.x} ${vBot.y} A ${S} ${S} 0 0 ${edges[2]} ${vLeft.x} ${vLeft.y} A ${S} ${S} 0 0 ${edges[3]} ${vTop.x} ${vTop.y} Z`;
+        }
+
+        function getNearestCenter(x, y, isUp) {
+            let bestX = x, bestY = y, minDist = Infinity;
+            let roughR = Math.round(y / H), roughC = Math.round(x / S);
+            for(let r = roughR - 2; r <= roughR + 2; r++) {
+                for(let c = roughC - 2; c <= roughC + 2; c++) {
+                    let cx, cy;
+                    if (!isUp) { cy = r * H + H / 3; cx = c * S + (Math.abs(r % 2) === 1 ? 0 : S / 2); } 
+                    else { cy = r * H + 2 * H / 3; cx = c * S + (Math.abs(r % 2) === 1 ? S / 2 : 0); }
+                    let dist = (x - cx)**2 + (y - cy)**2;
+                    if(dist < minDist) { minDist = dist; bestX = cx; bestY = cy; }
+                }
+            }
+            return {x: bestX, y: bestY};
+        }
+
+        // --- 4. CELLA ALAPÚ ÜTKÖZÉS ÉS ÁTLÖKÉS ---
+        function getOccupiedCells(piece) {
+            let x = parseFloat(piece.dataset.x), y = parseFloat(piece.dataset.y);
+            let angle = parseInt(piece.dataset.angle);
+            let type = PIECE_TYPES[piece.dataset.type].type;
+            
+            let isUp1 = (angle % 120 !== 0);
+            let cells = [ {x: x, y: y, isUp: isUp1, id: 0} ];
+            
+            if (type === 'double') {
+                let rad = angle * Math.PI / 180;
+                let dx = 0 * Math.cos(rad) - (-2*H/3) * Math.sin(rad);
+                let dy = 0 * Math.sin(rad) + (-2*H/3) * Math.cos(rad);
+                cells.push({ x: x + dx, y: y + dy, isUp: !isUp1, id: 1 });
+            }
+            return cells;
+        }
+
+        function isValidPlacement(piece) {
+            let pCells = getOccupiedCells(piece);
+            let pEdges = JSON.parse(piece.dataset.currentEdges);
+            let pAngle = parseInt(piece.dataset.angle);
+            let pType = PIECE_TYPES[piece.dataset.type].type;
+
+            let allPieces = Array.from(document.querySelectorAll('.piece')).filter(p => p !== piece);
+            
+            for (let other of allPieces) {
+                let oCells = getOccupiedCells(other);
+                let oEdges = JSON.parse(other.dataset.currentEdges);
+                let oAngle = parseInt(other.dataset.angle);
+                let oType = PIECE_TYPES[other.dataset.type].type;
+
+                for (let c1 of pCells) {
+                    for (let c2 of oCells) {
+                        let dx = c2.x - c1.x, dy = c2.y - c1.y;
+                        let dist = Math.hypot(dx, dy);
+
+                        if (dist < 10) return false; 
+
+                        if (Math.abs(dist - R_OUT) < 10) { 
+                            let angleToOther = Math.atan2(dy, dx) * 180 / Math.PI;
+                            if (angleToOther < 0) angleToOther += 360;
+                            let angleToPiece = (angleToOther + 180) % 360;
+
+                            let pLocalAngle = Math.round(((angleToOther - pAngle + 360) % 360) / 30) * 30;
+                            let oLocalAngle = Math.round(((angleToPiece - oAngle + 360) % 360) / 30) * 30;
+
+                            let pMap = EDGE_MAPS[pType][c1.id];
+                            let oMap = EDGE_MAPS[oType][c2.id];
+
+                            let pEdgeIndex = pMap ? pMap[pLocalAngle] : undefined;
+                            let oEdgeIndex = oMap ? oMap[oLocalAngle] : undefined;
+
+                            if (pEdgeIndex !== undefined && oEdgeIndex !== undefined) {
+                                if (pEdges[pEdgeIndex] + oEdges[oEdgeIndex] !== 1) {
+                                    return false; 
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        function bumpToValid(piece, startX, startY, isUp) {
+            let roughR = Math.round(startY / H);
+            let roughC = Math.round(startX / S);
+            let queue = [];
+            
+            for(let r = roughR - 3; r <= roughR + 3; r++) {
+                for(let c = roughC - 3; c <= roughC + 3; c++) {
+                    let cy = isUp ? (r * H + 2 * H / 3) : (r * H + H / 3);
+                    let cx = c * S + (Math.abs(r % 2) === 1 ? (isUp ? S/2 : 0) : (isUp ? 0 : S/2));
+                    queue.push({x: cx, y: cy, dist: Math.hypot(startX - cx, startY - cy)});
+                }
+            }
+            queue.sort((a, b) => a.dist - b.dist);
+
+            for(let pt of queue) {
+                piece.dataset.x = pt.x;
+                piece.dataset.y = pt.y;
+                if(isValidPlacement(piece)) return true;
+            }
+            return false;
+        }
+
+        function flashRed(pathEl) {
+            const oldStroke = pathEl.getAttribute('stroke');
+            pathEl.style.stroke = '#ef4444';
+            setTimeout(() => { pathEl.style.stroke = oldStroke || '#374151'; }, 300);
+        }
+
+        function flipPiece(piece) {
+            let edges = JSON.parse(piece.dataset.currentEdges);
+            let type = PIECE_TYPES[piece.dataset.type].type;
+            let oldEdgesStr = piece.dataset.currentEdges;
+            
+            if (type === 'single') edges = [edges[0], edges[2], edges[1]];
+            else edges = [edges[3], edges[2], edges[1], edges[0]];
+            
+            piece.dataset.currentEdges = JSON.stringify(edges);
+            const pathEl = piece.querySelector('path');
+            pathEl.setAttribute('d', type === 'single' ? generateSinglePath(edges) : generateDoublePath(edges));
+            
+            if (!isValidPlacement(piece)) {
+                let isUp = (parseInt(piece.dataset.angle) % 120 !== 0);
+                if (!bumpToValid(piece, parseFloat(piece.dataset.x), parseFloat(piece.dataset.y), isUp)) {
+                    piece.dataset.currentEdges = oldEdgesStr;
+                    pathEl.setAttribute('d', type === 'single' ? generateSinglePath(JSON.parse(oldEdgesStr)) : generateDoublePath(JSON.parse(oldEdgesStr)));
+                    flashRed(pathEl);
+                } else {
+                    updateTransform(piece);
+                }
+            }
+        }
+
+        // --- 5. INTERAKCIÓK ---
+        function createPiece(typeKey, startX, startY) {
+            const pieceData = PIECE_TYPES[typeKey];
+            const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+            group.classList.add('piece');
+            
+            group.dataset.x = startX;
+            group.dataset.y = startY;
+            group.dataset.angle = 0;
+            group.dataset.type = typeKey;
+            group.dataset.currentEdges = JSON.stringify(pieceData.edges);
+            
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', pieceData.type === 'single' ? generateSinglePath(pieceData.edges) : generateDoublePath(pieceData.edges));
+            path.setAttribute('fill', pieceData.color);
+            group.appendChild(path);
+            
+            piecesLayer.appendChild(group);
+            updateTransform(group);
+
+            group.addEventListener('pointerdown', startDrag);
+            group.addEventListener('contextmenu', e => e.preventDefault()); 
+            return group;
+        }
+
+        function updateTransform(element) {
+            element.style.transform = `translate(${element.dataset.x}px, ${element.dataset.y}px) rotate(${element.dataset.angle}deg)`;
+            element.style.transformOrigin = '0px 0px';
+        }
+
+        function startDrag(evt) {
+            evt.preventDefault();
+            
+            if (evt.button === 1 || evt.button === 2) {
+                flipPiece(evt.currentTarget);
+                isDragging = false;
+                activePiece = null;
+                return;
+            }
+
+            if (evt.button !== 0) return;
+
+            activePiece = evt.currentTarget;
+            piecesLayer.appendChild(activePiece); 
+            
+            startPt = getLogicalPosition(evt.clientX, evt.clientY);
+            const cx = parseFloat(activePiece.dataset.x);
+            const cy = parseFloat(activePiece.dataset.y);
+            
+            offset.x = startPt.x - cx;
+            offset.y = startPt.y - cy;
+            startState = { x: cx, y: cy, angle: parseInt(activePiece.dataset.angle), edges: activePiece.dataset.currentEdges };
+            
+            isDragging = true;
+            dragMoved = false;
+            activePiece.style.transition = 'none'; 
+        }
+
+        function drag(evt) {
+            if (isPanning) {
+                pan.x = evt.clientX - panStart.x;
+                pan.y = evt.clientY - panStart.y;
+                viewport.setAttribute('transform', `translate(${pan.x}, ${pan.y})`);
+                drawGrid();
+                return;
+            }
+
+            if (!isDragging || !activePiece) return;
+            
+            const pt = getLogicalPosition(evt.clientX, evt.clientY);
+            if (Math.abs(pt.x - startPt.x) > 3 || Math.abs(pt.y - startPt.y) > 3) dragMoved = true;
+
+            if (dragMoved) {
+                activePiece.dataset.x = pt.x - offset.x;
+                activePiece.dataset.y = pt.y - offset.y;
+                updateTransform(activePiece);
+            }
+        }
+
+        function endDrag(evt) {
+            if (isPanning) {
+                isPanning = false;
+                canvas.classList.remove('panning');
+                return;
+            }
+
+            if (!activePiece) return;
+
+            // --- EGYEDI ELEM TÖRLÉSE ---
+            const panel = document.getElementById('ui-panel').getBoundingClientRect();
+            if (evt.clientX >= panel.left && evt.clientX <= panel.right && 
+                evt.clientY >= panel.top && evt.clientY <= panel.bottom) {
+                activePiece.remove();
+                isDragging = false;
+                activePiece = null;
+                return;
+            }
+            
+            let angle = parseInt(activePiece.dataset.angle);
+            
+            if (!dragMoved) { 
+                angle = (angle + 60) % 360;
+                activePiece.dataset.angle = angle;
+            }
+            
+            let isUp = (angle % 120 !== 0);
+            let targetX = parseFloat(activePiece.dataset.x);
+            let targetY = parseFloat(activePiece.dataset.y);
+            
+            let snapped = getNearestCenter(targetX, targetY, isUp);
+            activePiece.dataset.x = snapped.x;
+            activePiece.dataset.y = snapped.y;
+            
+            activePiece.style.transition = 'transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)';
+
+            if (!isValidPlacement(activePiece)) {
+                if (!bumpToValid(activePiece, snapped.x, snapped.y, isUp)) {
+                    activePiece.dataset.x = startState.x;
+                    activePiece.dataset.y = startState.y;
+                    activePiece.dataset.angle = startState.angle;
+                    activePiece.dataset.currentEdges = startState.edges;
+                    const pathEl = activePiece.querySelector('path');
+                    let type = PIECE_TYPES[activePiece.dataset.type].type;
+                    pathEl.setAttribute('d', type === 'single' ? generateSinglePath(JSON.parse(startState.edges)) : generateDoublePath(JSON.parse(startState.edges)));
+                    flashRed(pathEl);
+                }
+            }
+            
+            updateTransform(activePiece);
+            isDragging = false;
+            activePiece = null;
+        }
+
+        function getLogicalPosition(clientX, clientY) {
+            return { x: clientX - pan.x, y: clientY - pan.y };
+        }
+
+        canvas.addEventListener('pointerdown', (evt) => {
+            if (evt.target.closest('.piece') || evt.target.closest('#ui-panel')) return;
+            isPanning = true;
+            panStart = { x: evt.clientX - pan.x, y: evt.clientY - pan.y };
+            canvas.classList.add('panning');
+        });
+
+        window.addEventListener('pointermove', drag);
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+        window.addEventListener('resize', () => { lastGridCol = null; drawGrid(); });
+
+        // --- 6. UI ÉS INICIALIZÁLÁS ---
+        function initUI() {
+            const containerS = document.getElementById('spawner-single');
+            const containerD = document.getElementById('spawner-double');
+            
+            for (const [key, data] of Object.entries(PIECE_TYPES)) {
+                const btn = document.createElement('div');
+                btn.className = 'spawn-btn';
+                
+                let vb = data.type === 'single' ? "-70 -70 140 140" : "-70 -130 140 220";
+                let pathStr = data.type === 'single' ? generateSinglePath(data.edges) : generateDoublePath(data.edges);
+                
+                // SZÖVEG ELTÁVOLÍTVA: Csak az SVG elem generálódik
+                btn.innerHTML = `<svg viewBox="${vb}"><path d="${pathStr}" fill="${data.color}" stroke="#374151" stroke-width="4"></path></svg>`;
+                
+                btn.addEventListener('click', () => {
+                    const logicalCx = (window.innerWidth / 2 + 150) - pan.x;
+                    const logicalCy = (window.innerHeight / 2) - pan.y;
+                    let isUp = false;
+                    let snapped = getNearestCenter(logicalCx, logicalCy, isUp);
+                    
+                    let newPiece = createPiece(key, snapped.x, snapped.y);
+                    
+                    if(!isValidPlacement(newPiece)) {
+                        bumpToValid(newPiece, logicalCx, logicalCy, isUp);
+                    }
+                    updateTransform(newPiece);
+                });
+                
+                if (data.type === 'single') containerS.appendChild(btn);
+                else containerD.appendChild(btn);
+            }
+
+            document.getElementById('grid-toggle').addEventListener('change', (e) => {
+                gridLayer.style.display = e.target.checked ? 'block' : 'none';
+            });
+            
+            document.getElementById('clear-btn').addEventListener('click', () => {
+                piecesLayer.innerHTML = '';
+            });
+        }
+
+        // Start
+        drawGrid();
+        initUI();
+        
+    </script>
+</body>
+</html>
