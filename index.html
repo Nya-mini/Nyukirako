@@ -22,24 +22,19 @@
         #canvas.panning { cursor: grabbing; }
 
         #ui-panel {
-            position: absolute; top: 1rem; left: 1rem;
+            position: absolute; top: 1rem; left: 1rem; bottom: 1rem;
             background: white; padding: 1.2rem; border-radius: 0.5rem;
             box-shadow: 0 4px 12px rgba(0,0,0,0.15);
             user-select: none;
             width: 420px;
-            max-height: 95vh;
             display: flex;
             flex-direction: column;
         }
         
-        .spawner-grid-single {
-            display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem;
-        }
-        
-        .spawner-grid-double {
-            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem;
-            overflow-y: auto; padding-right: 0.25rem;
-        }
+        .spawner-grid-single { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+        .spawner-grid-double { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+        .spawner-grid-triple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+        .spawner-grid-quad   { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
 
         .spawn-btn {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -48,26 +43,37 @@
         }
         .spawn-btn:hover { background: #e5e7eb; transform: translateY(-1px); }
         .spawn-btn:active { transform: translateY(1px); }
-        .spawn-btn svg { width: 50px; height: 50px; overflow: visible; }
+        .spawn-btn svg { overflow: visible; display: block; margin: 0 auto; }
+        
+        .scrollable-content::-webkit-scrollbar { width: 6px; }
+        .scrollable-content::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        .scrollable-content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .scrollable-content::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
     </style>
 </head>
 <body>
 
     <div id="ui-panel">
-        <h1 class="text-xl font-bold mb-4 text-gray-800">NyuKirakó</h1>
-        <p class="text-sm text-gray-600 mb-4 bg-blue-50 p-2 rounded border border-blue-100">
+        <h1 class="text-xl font-bold mb-4 text-gray-800 shrink-0">NyuKirakó</h1>
+        <p class="text-sm text-gray-600 mb-4 bg-blue-50 p-2 rounded border border-blue-100 shrink-0">
             <b>Üres háttér húzása:</b> Asztal mozgatása<br>
-            <b>Elem húzása:</b> Mozgatás <i>(húzd ide a törléshez)</i><br>
+            <b>Elem húzása:</b> Mozgatás <i>(ide húzva: törlés)</i><br>
             <b>Bal klikk:</b> Forgatás<br>
             <b>Görgő / Jobb klikk:</b> Tükrözés
         </p>
         
-        <div class="flex-1 overflow-hidden flex flex-col">
-            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0">Szimpla elemek:</h2>
+        <div class="flex-1 overflow-y-auto scrollable-content pr-2 flex flex-col">
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0 mt-1">Szimpla elemek:</h2>
             <div id="spawner-single" class="spawner-grid-single mb-4 shrink-0"></div>
             
-            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0">Dupla elemek:</h2>
-            <div id="spawner-double" class="spawner-grid-double flex-1"></div>
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0 border-t pt-2">Dupla elemek:</h2>
+            <div id="spawner-double" class="spawner-grid-double mb-4 shrink-0"></div>
+            
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0 border-t pt-2">Hármas elemek:</h2>
+            <div id="spawner-triple-container" class="spawner-grid-triple mb-4 shrink-0"></div>
+
+            <h2 class="text-sm font-semibold mb-2 text-gray-700 shrink-0 border-t pt-2 text-purple-700">+1 Négyes:</h2>
+            <div id="spawner-quad" class="spawner-grid-quad pb-4 shrink-0"></div>
         </div>
 
         <div class="mt-4 pt-4 border-t border-gray-200 shrink-0 flex justify-between items-center">
@@ -92,26 +98,74 @@
         const H = S * Math.sqrt(3) / 2; 
         const R_OUT = S / Math.sqrt(3); 
         
+        // --- EGYEDI RAGYOGÓ SZÍNEK GENERÁLÁSA ARANYMETSZÉSSEL ---
+        let colorIndex = 1;
+        function getUniqueColor() {
+            // 137.5 fokos lépésköz biztosítja a legjobb szétoszlást a színkörön
+            const hue = (colorIndex * 137.5) % 360; 
+            colorIndex++;
+            return `hsl(${hue}, 85%, 55%)`; 
+        }
+
         const PIECE_TYPES = {
-            's_000': { type: 'single', edges: [0, 0, 0], color: '#FBBF24' },
-            's_111': { type: 'single', edges: [1, 1, 1], color: '#FB923C' },
-            's_110': { type: 'single', edges: [1, 1, 0], color: '#F472B6' },
-            's_100': { type: 'single', edges: [1, 0, 0], color: '#4ADE80' },
+            's_000': { type: 'single', edges: [0, 0, 0], color: getUniqueColor() },
+            's_111': { type: 'single', edges: [1, 1, 1], color: getUniqueColor() },
+            's_110': { type: 'single', edges: [1, 1, 0], color: getUniqueColor() },
+            's_100': { type: 'single', edges: [1, 0, 0], color: getUniqueColor() },
             
-            'd_0000': { type: 'double', edges: [0, 0, 0, 0], color: '#EF4444' },
-            'd_1111': { type: 'double', edges: [1, 1, 1, 1], color: '#3B82F6' },
-            'd_1000': { type: 'double', edges: [1, 0, 0, 0], color: '#A855F7' },
-            'd_1110': { type: 'double', edges: [1, 1, 1, 0], color: '#14B8A6' },
-            'd_1100': { type: 'double', edges: [1, 1, 0, 0], color: '#84CC16' },
-            'd_1001': { type: 'double', edges: [1, 0, 0, 1], color: '#06B6D4' },
-            'd_1010': { type: 'double', edges: [1, 0, 1, 0], color: '#8B5CF6' }
+            'd_0000': { type: 'double', edges: [0, 0, 0, 0], color: getUniqueColor() },
+            'd_1111': { type: 'double', edges: [1, 1, 1, 1], color: getUniqueColor() },
+            'd_1000': { type: 'double', edges: [1, 0, 0, 0], color: getUniqueColor() },
+            'd_1110': { type: 'double', edges: [1, 1, 1, 0], color: getUniqueColor() },
+            'd_1100': { type: 'double', edges: [1, 1, 0, 0], color: getUniqueColor() },
+            'd_1001': { type: 'double', edges: [1, 0, 0, 1], color: getUniqueColor() },
+            'd_1010': { type: 'double', edges: [1, 0, 1, 0], color: getUniqueColor() },
+            
+            // JAVÍTVA: A Négyes (Tetriamant)
+            'q_egypt': { type: 'quad', edges: [0, 1, 0, 1, 0, 1], color: getUniqueColor() }
         };
 
+        // --- MATEMATIKAI GENERÁTOR: A 20 DARAB TRIAMANT ---
+        // (Érintetlen marad!)
+        for (let i = 0; i < 32; i++) {
+            let edges = [ (i >> 4) & 1, (i >> 3) & 1, (i >> 2) & 1, (i >> 1) & 1, i & 1 ];
+            let mirrorEdges = [edges[0], edges[4], edges[3], edges[2], edges[1]];
+            let mirrorI = (mirrorEdges[0]<<4) | (mirrorEdges[1]<<3) | (mirrorEdges[2]<<2) | (mirrorEdges[3]<<1) | mirrorEdges[4];
+
+            if (i <= mirrorI) {
+                PIECE_TYPES['t_' + i] = {
+                    type: 'triple',
+                    edges: edges,
+                    color: getUniqueColor() 
+                };
+            }
+        }
+
+        // --- ÉL-TÉRKÉP (Edge Mapping az ütközésvizsgálathoz) ---
         const EDGE_MAPS = {
             'single': { 0: { 270: 0, 30: 1, 150: 2 } },
             'double': {
                 0: { 30: 1, 150: 2 },        
                 1: { 330: 0, 210: 3 }        
+            },
+            'triple': {
+                0: { 270: 0 },          
+                1: { 330: 1, 90: 2 },   
+                2: { 90: 3, 210: 4 }    
+            },
+            // JAVÍTVA: A Négyes pontos térképe az óramutató járásával megegyező (CW) rajzoláshoz
+            'quad': {
+                0: { 30: 1 },
+                1: { 330: 0, 210: 5 },
+                2: { 90: 2 },
+                3: { 150: 3, 270: 4 }
+            },
+            // JAVÍTVA: A Tükrözött Négyes (Sejtek és élek elhelyezkedése tükrözés után)
+            'quad_flipped': {
+                0: { 150: 4 },
+                1: { 330: 0, 210: 5 },
+                2: { 90: 3 },
+                3: { 270: 1, 30: 2 }
             }
         };
 
@@ -133,7 +187,6 @@
         let lastGridCol = null;
         let lastGridRow = null;
 
-        // --- 2. RÁCS GENERÁLÁSA ---
         function drawGrid() {
             const startCol = Math.floor(-pan.x / S) - 2;
             const endCol = startCol + Math.ceil(window.innerWidth / S) + 4;
@@ -167,7 +220,7 @@
             gridLayer.appendChild(marker);
         }
 
-        // --- 3. GEOMETRIA ---
+        // --- ÚTVONALAK (PATH) GENERÁLÁSA ---
         function generateSinglePath(edges) {
             const v1 = { x: -S / 2, y: -H / 3 }, v2 = { x: S / 2, y: -H / 3 }, v3 = { x: 0, y: 2 * H / 3 };
             return `M ${v1.x} ${v1.y} A ${S} ${S} 0 0 ${edges[0]} ${v2.x} ${v2.y} A ${S} ${S} 0 0 ${edges[1]} ${v3.x} ${v3.y} A ${S} ${S} 0 0 ${edges[2]} ${v1.x} ${v1.y} Z`;
@@ -176,6 +229,54 @@
         function generateDoublePath(edges) {
             const vTop = { x: 0, y: -4 * H / 3 }, vRight = { x: S / 2, y: -H / 3 }, vBot = { x: 0, y: 2 * H / 3 }, vLeft = { x: -S / 2, y: -H / 3 };
             return `M ${vTop.x} ${vTop.y} A ${S} ${S} 0 0 ${edges[0]} ${vRight.x} ${vRight.y} A ${S} ${S} 0 0 ${edges[1]} ${vBot.x} ${vBot.y} A ${S} ${S} 0 0 ${edges[2]} ${vLeft.x} ${vLeft.y} A ${S} ${S} 0 0 ${edges[3]} ${vTop.x} ${vTop.y} Z`;
+        }
+
+        function generateTriplePath(edges) {
+            const v1 = { x: -S / 2, y: -H / 3 };
+            const v2 = { x: S / 2, y: -H / 3 };
+            const v3 = { x: S, y: 2 * H / 3 };
+            const v4 = { x: 0, y: 2 * H / 3 };
+            const v5 = { x: -S, y: 2 * H / 3 };
+            return `M ${v1.x} ${v1.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[0]} ${v2.x} ${v2.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[1]} ${v3.x} ${v3.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[2]} ${v4.x} ${v4.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[3]} ${v5.x} ${v5.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[4]} ${v1.x} ${v1.y} Z`;
+        }
+
+        // JAVÍTVA: A Négyes (Tetriamant) helyes CW rajzolása, hogy jó legyen a domborúság logikája
+        function generateQuadPath(edges) {
+            const v1 = {x: 0, y: -4*H/3};
+            const v2 = {x: S/2, y: -H/3};
+            const v3 = {x: 0, y: 2*H/3};
+            const v4 = {x: -S, y: 2*H/3};
+            const v5 = {x: -3*S/2, y: -H/3};
+            const v6 = {x: -S/2, y: -H/3}; // Reflex sarok
+            return `M ${v1.x} ${v1.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[0]} ${v2.x} ${v2.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[1]} ${v3.x} ${v3.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[2]} ${v4.x} ${v4.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[3]} ${v5.x} ${v5.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[4]} ${v6.x} ${v6.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[5]} ${v1.x} ${v1.y} Z`;
+        }
+
+        // JAVÍTVA: A tükrözött Négyes pontos CW rajzolása
+        function generateQuadFlippedPath(edges) {
+            const v1 = {x: 0, y: -4*H/3};
+            const v2 = {x: S/2, y: -H/3}; // Reflex sarok a túloldalra kerül
+            const v3 = {x: 3*S/2, y: -H/3};
+            const v4 = {x: S, y: 2*H/3};
+            const v5 = {x: 0, y: 2*H/3};
+            const v6 = {x: -S/2, y: -H/3};
+            return `M ${v1.x} ${v1.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[0]} ${v2.x} ${v2.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[1]} ${v3.x} ${v3.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[2]} ${v4.x} ${v4.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[3]} ${v5.x} ${v5.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[4]} ${v6.x} ${v6.y} ` +
+                   `A ${S} ${S} 0 0 ${edges[5]} ${v1.x} ${v1.y} Z`;
         }
 
         function getNearestCenter(x, y, isUp) {
@@ -193,20 +294,42 @@
             return {x: bestX, y: bestY};
         }
 
-        // --- 4. CELLA ALAPÚ ÜTKÖZÉS ÉS ÁTLÖKÉS ---
+        function rotatePt(px, py, angleDeg) {
+            let rad = angleDeg * Math.PI / 180;
+            return {
+                x: px * Math.cos(rad) - py * Math.sin(rad),
+                y: px * Math.sin(rad) + py * Math.cos(rad)
+            };
+        }
+
         function getOccupiedCells(piece) {
             let x = parseFloat(piece.dataset.x), y = parseFloat(piece.dataset.y);
             let angle = parseInt(piece.dataset.angle);
             let type = PIECE_TYPES[piece.dataset.type].type;
+            let isFlipped = piece.dataset.flipped === 'true';
             
             let isUp1 = (angle % 120 !== 0);
             let cells = [ {x: x, y: y, isUp: isUp1, id: 0} ];
             
             if (type === 'double') {
-                let rad = angle * Math.PI / 180;
-                let dx = 0 * Math.cos(rad) - (-2*H/3) * Math.sin(rad);
-                let dy = 0 * Math.sin(rad) + (-2*H/3) * Math.cos(rad);
-                cells.push({ x: x + dx, y: y + dy, isUp: !isUp1, id: 1 });
+                let pt = rotatePt(0, -2*H/3, angle);
+                cells.push({ x: x + pt.x, y: y + pt.y, isUp: !isUp1, id: 1 });
+            }
+            else if (type === 'triple') {
+                let c1 = rotatePt(S/2, H/3, angle);
+                let c2 = rotatePt(-S/2, H/3, angle);
+                cells.push({ x: x + c1.x, y: y + c1.y, isUp: !isUp1, id: 1 });
+                cells.push({ x: x + c2.x, y: y + c2.y, isUp: !isUp1, id: 2 });
+            }
+            else if (type === 'quad') {
+                let c1 = rotatePt(0, -2*H/3, angle);
+                // A tükrözésnél a Négyes sejtjei átfordulnak
+                let c2 = isFlipped ? rotatePt(S/2, H/3, angle) : rotatePt(-S/2, H/3, angle);
+                let c3 = isFlipped ? rotatePt(S, 0, angle) : rotatePt(-S, 0, angle);
+                
+                cells.push({ x: x + c1.x, y: y + c1.y, isUp: !isUp1, id: 1 });
+                cells.push({ x: x + c2.x, y: y + c2.y, isUp: !isUp1, id: 2 });
+                cells.push({ x: x + c3.x, y: y + c3.y, isUp: isUp1, id: 3 });
             }
             return cells;
         }
@@ -215,7 +338,8 @@
             let pCells = getOccupiedCells(piece);
             let pEdges = JSON.parse(piece.dataset.currentEdges);
             let pAngle = parseInt(piece.dataset.angle);
-            let pType = PIECE_TYPES[piece.dataset.type].type;
+            let pTypeRaw = PIECE_TYPES[piece.dataset.type].type;
+            let pType = (pTypeRaw === 'quad' && piece.dataset.flipped === 'true') ? 'quad_flipped' : pTypeRaw;
 
             let allPieces = Array.from(document.querySelectorAll('.piece')).filter(p => p !== piece);
             
@@ -223,7 +347,8 @@
                 let oCells = getOccupiedCells(other);
                 let oEdges = JSON.parse(other.dataset.currentEdges);
                 let oAngle = parseInt(other.dataset.angle);
-                let oType = PIECE_TYPES[other.dataset.type].type;
+                let oTypeRaw = PIECE_TYPES[other.dataset.type].type;
+                let oType = (oTypeRaw === 'quad' && other.dataset.flipped === 'true') ? 'quad_flipped' : oTypeRaw;
 
                 for (let c1 of pCells) {
                     for (let c2 of oCells) {
@@ -247,9 +372,7 @@
                             let oEdgeIndex = oMap ? oMap[oLocalAngle] : undefined;
 
                             if (pEdgeIndex !== undefined && oEdgeIndex !== undefined) {
-                                if (pEdges[pEdgeIndex] + oEdges[oEdgeIndex] !== 1) {
-                                    return false; 
-                                }
+                                if (pEdges[pEdgeIndex] + oEdges[oEdgeIndex] !== 1) return false; 
                             }
                         }
                     }
@@ -259,8 +382,7 @@
         }
 
         function bumpToValid(piece, startX, startY, isUp) {
-            let roughR = Math.round(startY / H);
-            let roughC = Math.round(startX / S);
+            let roughR = Math.round(startY / H), roughC = Math.round(startX / S);
             let queue = [];
             
             for(let r = roughR - 3; r <= roughR + 3; r++) {
@@ -290,19 +412,40 @@
             let edges = JSON.parse(piece.dataset.currentEdges);
             let type = PIECE_TYPES[piece.dataset.type].type;
             let oldEdgesStr = piece.dataset.currentEdges;
+            let wasFlipped = piece.dataset.flipped === 'true';
             
             if (type === 'single') edges = [edges[0], edges[2], edges[1]];
-            else edges = [edges[3], edges[2], edges[1], edges[0]];
+            else if (type === 'double') edges = [edges[3], edges[2], edges[1], edges[0]];
+            else if (type === 'triple') edges = [edges[0], edges[4], edges[3], edges[2], edges[1]];
+            else if (type === 'quad') {
+                piece.dataset.flipped = wasFlipped ? 'false' : 'true';
+                // JAVÍTVA: A Négyes tükrözése megfordítja az élek geometriai sorrendjét
+                edges = [edges[5], edges[4], edges[3], edges[2], edges[1], edges[0]]; 
+            }
             
             piece.dataset.currentEdges = JSON.stringify(edges);
             const pathEl = piece.querySelector('path');
-            pathEl.setAttribute('d', type === 'single' ? generateSinglePath(edges) : generateDoublePath(edges));
             
+            if (type === 'single') pathEl.setAttribute('d', generateSinglePath(edges));
+            else if (type === 'double') pathEl.setAttribute('d', generateDoublePath(edges));
+            else if (type === 'triple') pathEl.setAttribute('d', generateTriplePath(edges));
+            else if (type === 'quad') {
+                pathEl.setAttribute('d', piece.dataset.flipped === 'true' ? generateQuadFlippedPath(edges) : generateQuadPath(edges));
+            }
+            
+            // Ha a tükrözött állapot ütközik és nem menthető, visszavonjuk
             if (!isValidPlacement(piece)) {
                 let isUp = (parseInt(piece.dataset.angle) % 120 !== 0);
                 if (!bumpToValid(piece, parseFloat(piece.dataset.x), parseFloat(piece.dataset.y), isUp)) {
                     piece.dataset.currentEdges = oldEdgesStr;
-                    pathEl.setAttribute('d', type === 'single' ? generateSinglePath(JSON.parse(oldEdgesStr)) : generateDoublePath(JSON.parse(oldEdgesStr)));
+                    piece.dataset.flipped = wasFlipped ? 'true' : 'false';
+                    edges = JSON.parse(oldEdgesStr);
+                    
+                    if (type === 'single') pathEl.setAttribute('d', generateSinglePath(edges));
+                    else if (type === 'double') pathEl.setAttribute('d', generateDoublePath(edges));
+                    else if (type === 'triple') pathEl.setAttribute('d', generateTriplePath(edges));
+                    else pathEl.setAttribute('d', piece.dataset.flipped === 'true' ? generateQuadFlippedPath(edges) : generateQuadPath(edges));
+                    
                     flashRed(pathEl);
                 } else {
                     updateTransform(piece);
@@ -310,7 +453,6 @@
             }
         }
 
-        // --- 5. INTERAKCIÓK ---
         function createPiece(typeKey, startX, startY) {
             const pieceData = PIECE_TYPES[typeKey];
             const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -320,10 +462,15 @@
             group.dataset.y = startY;
             group.dataset.angle = 0;
             group.dataset.type = typeKey;
+            group.dataset.flipped = 'false';
             group.dataset.currentEdges = JSON.stringify(pieceData.edges);
             
             const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', pieceData.type === 'single' ? generateSinglePath(pieceData.edges) : generateDoublePath(pieceData.edges));
+            if (pieceData.type === 'single') path.setAttribute('d', generateSinglePath(pieceData.edges));
+            else if (pieceData.type === 'double') path.setAttribute('d', generateDoublePath(pieceData.edges));
+            else if (pieceData.type === 'triple') path.setAttribute('d', generateTriplePath(pieceData.edges));
+            else path.setAttribute('d', generateQuadPath(pieceData.edges));
+            
             path.setAttribute('fill', pieceData.color);
             group.appendChild(path);
             
@@ -342,14 +489,12 @@
 
         function startDrag(evt) {
             evt.preventDefault();
-            
             if (evt.button === 1 || evt.button === 2) {
                 flipPiece(evt.currentTarget);
                 isDragging = false;
                 activePiece = null;
                 return;
             }
-
             if (evt.button !== 0) return;
 
             activePiece = evt.currentTarget;
@@ -361,7 +506,10 @@
             
             offset.x = startPt.x - cx;
             offset.y = startPt.y - cy;
-            startState = { x: cx, y: cy, angle: parseInt(activePiece.dataset.angle), edges: activePiece.dataset.currentEdges };
+            startState = { 
+                x: cx, y: cy, angle: parseInt(activePiece.dataset.angle), 
+                edges: activePiece.dataset.currentEdges, flipped: activePiece.dataset.flipped 
+            };
             
             isDragging = true;
             dragMoved = false;
@@ -376,7 +524,6 @@
                 drawGrid();
                 return;
             }
-
             if (!isDragging || !activePiece) return;
             
             const pt = getLogicalPosition(evt.clientX, evt.clientY);
@@ -395,10 +542,8 @@
                 canvas.classList.remove('panning');
                 return;
             }
-
             if (!activePiece) return;
 
-            // --- EGYEDI ELEM TÖRLÉSE ---
             const panel = document.getElementById('ui-panel').getBoundingClientRect();
             if (evt.clientX >= panel.left && evt.clientX <= panel.right && 
                 evt.clientY >= panel.top && evt.clientY <= panel.bottom) {
@@ -409,7 +554,6 @@
             }
             
             let angle = parseInt(activePiece.dataset.angle);
-            
             if (!dragMoved) { 
                 angle = (angle + 60) % 360;
                 activePiece.dataset.angle = angle;
@@ -431,9 +575,17 @@
                     activePiece.dataset.y = startState.y;
                     activePiece.dataset.angle = startState.angle;
                     activePiece.dataset.currentEdges = startState.edges;
+                    activePiece.dataset.flipped = startState.flipped;
+                    
                     const pathEl = activePiece.querySelector('path');
                     let type = PIECE_TYPES[activePiece.dataset.type].type;
-                    pathEl.setAttribute('d', type === 'single' ? generateSinglePath(JSON.parse(startState.edges)) : generateDoublePath(JSON.parse(startState.edges)));
+                    let edges = JSON.parse(startState.edges);
+                    
+                    if (type === 'single') pathEl.setAttribute('d', generateSinglePath(edges));
+                    else if (type === 'double') pathEl.setAttribute('d', generateDoublePath(edges));
+                    else if (type === 'triple') pathEl.setAttribute('d', generateTriplePath(edges));
+                    else pathEl.setAttribute('d', startState.flipped === 'true' ? generateQuadFlippedPath(edges) : generateQuadPath(edges));
+                    
                     flashRed(pathEl);
                 }
             }
@@ -459,38 +611,31 @@
         window.addEventListener('pointercancel', endDrag);
         window.addEventListener('resize', () => { lastGridCol = null; drawGrid(); });
 
-        // --- 6. UI ÉS INICIALIZÁLÁS ---
         function initUI() {
             const containerS = document.getElementById('spawner-single');
             const containerD = document.getElementById('spawner-double');
+            const containerT = document.getElementById('spawner-triple-container'); 
+            const containerQ = document.getElementById('spawner-quad'); 
             
+            const triamantsByConvex = {5:[], 4:[], 3:[], 2:[], 1:[], 0:[]};
+
             for (const [key, data] of Object.entries(PIECE_TYPES)) {
-                const btn = document.createElement('div');
-                btn.className = 'spawn-btn';
-                
-                let vb = data.type === 'single' ? "-70 -70 140 140" : "-70 -130 140 220";
-                let pathStr = data.type === 'single' ? generateSinglePath(data.edges) : generateDoublePath(data.edges);
-                
-                // SZÖVEG ELTÁVOLÍTVA: Csak az SVG elem generálódik
-                btn.innerHTML = `<svg viewBox="${vb}"><path d="${pathStr}" fill="${data.color}" stroke="#374151" stroke-width="4"></path></svg>`;
-                
-                btn.addEventListener('click', () => {
-                    const logicalCx = (window.innerWidth / 2 + 150) - pan.x;
-                    const logicalCy = (window.innerHeight / 2) - pan.y;
-                    let isUp = false;
-                    let snapped = getNearestCenter(logicalCx, logicalCy, isUp);
-                    
-                    let newPiece = createPiece(key, snapped.x, snapped.y);
-                    
-                    if(!isValidPlacement(newPiece)) {
-                        bumpToValid(newPiece, logicalCx, logicalCy, isUp);
-                    }
-                    updateTransform(newPiece);
-                });
-                
-                if (data.type === 'single') containerS.appendChild(btn);
-                else containerD.appendChild(btn);
+                if (data.type === 'triple') {
+                    const convexCount = data.edges.reduce((sum, val) => sum + val, 0);
+                    triamantsByConvex[convexCount].push({key, data});
+                } else if (data.type === 'quad') {
+                    createUIButton(key, data, containerQ);
+                } else {
+                    createUIButton(key, data, data.type === 'single' ? containerS : containerD);
+                }
             }
+
+            [5, 4, 3, 2, 1, 0].forEach(count => {
+                const group = triamantsByConvex[count];
+                group.forEach(item => {
+                    createUIButton(item.key, item.data, containerT);
+                });
+            });
 
             document.getElementById('grid-toggle').addEventListener('change', (e) => {
                 gridLayer.style.display = e.target.checked ? 'block' : 'none';
@@ -501,7 +646,50 @@
             });
         }
 
-        // Start
+        function createUIButton(key, data, container) {
+            const btn = document.createElement('div');
+            btn.className = 'spawn-btn';
+            
+            let vb = "-70 -70 140 140";
+            let pathStr = "";
+            let scale = 0.35; 
+            let svgW = 0, svgH = 0;
+            
+            if (data.type === 'single') {
+                pathStr = generateSinglePath(data.edges);
+                svgW = 140 * scale; svgH = 140 * scale;
+            } else if (data.type === 'double') {
+                vb = "-70 -130 140 220";
+                pathStr = generateDoublePath(data.edges);
+                svgW = 140 * scale; svgH = 220 * scale;
+            } else if (data.type === 'triple') {
+                vb = "-120 -50 240 150"; 
+                pathStr = generateTriplePath(data.edges);
+                svgW = 240 * scale; svgH = 150 * scale;
+            } else if (data.type === 'quad') {
+                vb = "-180 -150 360 250"; 
+                pathStr = generateQuadPath(data.edges);
+                svgW = 360 * scale; svgH = 250 * scale;
+            }
+            
+            btn.innerHTML = `<svg viewBox="${vb}" style="width: ${svgW}px; height: ${svgH}px;"><path d="${pathStr}" fill="${data.color}" stroke="#374151" stroke-width="4"></path></svg>`;
+            
+            btn.addEventListener('click', () => {
+                const logicalCx = (window.innerWidth / 2 + 150) - pan.x;
+                const logicalCy = (window.innerHeight / 2) - pan.y;
+                let isUp = false;
+                let snapped = getNearestCenter(logicalCx, logicalCy, isUp);
+                
+                let newPiece = createPiece(key, snapped.x, snapped.y);
+                
+                if(!isValidPlacement(newPiece)) {
+                    bumpToValid(newPiece, logicalCx, logicalCy, isUp);
+                }
+                updateTransform(newPiece);
+            });
+            container.appendChild(btn);
+        }
+
         drawGrid();
         initUI();
         
